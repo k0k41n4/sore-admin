@@ -46,22 +46,38 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       return data
     }
 
+    const switchTab = (tabName) => {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const isActive = b.dataset.tab === tabName
+        b.className = isActive
+          ? 'tab-btn bg-white text-black px-4 py-1.5 text-xs font-semibold cursor-pointer'
+          : 'tab-btn border border-zinc-800 text-zinc-300 px-4 py-1.5 text-xs font-semibold cursor-pointer'
+      })
+      document.querySelectorAll('.tab-panel').forEach((p) => {
+        p.classList.toggle('hidden', p.id !== `tab-${tabName}`)
+      })
+    }
+
     const applyRoleUI = () => {
       const role = getRole()
       const proj = getProject()
       const projectsTabBtn = document.querySelector('[data-tab="projects"]')
+      const projectsPanel = document.getElementById('tab-projects')
       const leadFilter = document.getElementById('lead-filter')
       const postSelect = document.getElementById('post-site-select')
 
       if (role === 'tenant' && proj) {
         projectsTabBtn?.classList.add('hidden')
+        projectsPanel?.classList.add('hidden')
         leadFilter?.classList.add('hidden')
         if (postSelect) {
           postSelect.innerHTML = `<option value="${proj.slug}" selected>${proj.name} (${proj.slug})</option>`
         }
+        switchTab('leads')
       } else {
         projectsTabBtn?.classList.remove('hidden')
         leadFilter?.classList.remove('hidden')
+        switchTab('leads')
       }
     }
 
@@ -108,12 +124,8 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
     // Tab switching
     document.querySelectorAll('.tab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach((b) => {
-          b.className = 'tab-btn border border-zinc-800 text-zinc-300 px-4 py-1.5 text-xs font-semibold cursor-pointer'
-        })
-        btn.className = 'tab-btn bg-white text-black px-4 py-1.5 text-xs font-semibold cursor-pointer'
-        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'))
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden')
+        if (btn.dataset.tab === 'projects' && getRole() !== 'owner') return
+        switchTab(btn.dataset.tab)
       })
     })
 
@@ -218,9 +230,10 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
 
     document.getElementById('lead-filter').addEventListener('change', loadLeads)
 
-    // Add Project
+    // Add Project (Owner only)
     document.getElementById('project-form').addEventListener('submit', async (e) => {
       e.preventDefault()
+      if (getRole() !== 'owner') return alert('Khusus Owner!')
       const body = Object.fromEntries(new FormData(e.target))
       await api('/api/admin/projects', { method: 'POST', body: JSON.stringify(body) })
       e.target.reset()
