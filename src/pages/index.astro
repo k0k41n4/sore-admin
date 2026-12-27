@@ -1,11 +1,195 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
+import Layout from '../layouts/Layout.astro'
+import LoginScreen from '../components/LoginScreen.astro'
+import Header from '../components/Header.astro'
+import LeadsTab from '../components/LeadsTab.astro'
+import ProjectsTab from '../components/ProjectsTab.astro'
+import PostsTab from '../components/PostsTab.astro'
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+// Ganti kalau nanti udah pakai custom domain https://api.sorelabs.com
+const API_URL = 'https://sore-api.kresnamaheswara02.workers.dev'
 ---
 
-<Layout>
-	<Welcome />
+<Layout title="sore-admin — Sorelabs Ecosystem">
+  <LoginScreen />
+
+  <main id="dashboard" class="hidden max-w-5xl mx-auto p-4 sm:p-6">
+    <Header />
+    <LeadsTab />
+    <ProjectsTab />
+    <PostsTab />
+  </main>
+
+  <script define:vars={{ API_URL }}>
+    const KEY_STORAGE = 'sore_owner_key'
+    const loginScreen = document.getElementById('login-screen')
+    const dashboard = document.getElementById('dashboard')
+    const loginError = document.getElementById('login-error')
+
+    const getKey = () => localStorage.getItem(KEY_STORAGE) || ''
+
+    const api = async (path, options = {}) => {
+      const res = await fetch(`${API_URL}${path}`, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-owner-key': getKey(),
+          ...(options.headers || {}),
+        },
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+      return data
+    }
+
+    const showDashboard = () => {
+      loginScreen.classList.add('hidden')
+      dashboard.classList.remove('hidden')
+      loadAll()
+    }
+
+    const showLogin = () => {
+      dashboard.classList.add('hidden')
+      loginScreen.classList.remove('hidden')
+    }
+
+    // Login
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      loginError.classList.add('hidden')
+      const key = document.getElementById('owner-key-input').value.trim()
+      localStorage.setItem(KEY_STORAGE, key)
+      try {
+        await api('/api/admin/projects')
+        showDashboard()
+      } catch (err) {
+        localStorage.removeItem(KEY_STORAGE)
+        loginError.textContent = err.message
+        loginError.classList.remove('hidden')
+      }
+    })
+
+    // Logout
+    document.getElementById('logout-btn').addEventListener('click', () => {
+      localStorage.removeItem(KEY_STORAGE)
+      showLogin()
+    })
+
+    // Tab switching
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach((b) => {
+          b.className = 'tab-btn border border-zinc-800 text-zinc-300 px-4 py-1.5 text-xs font-semibold cursor-pointer'
+        })
+        btn.className = 'tab-btn bg-white text-black px-4 py-1.5 text-xs font-semibold cursor-pointer'
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'))
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.remove('hidden')
+      })
+    })
+
+    // Load Projects
+    const loadProjects = async () => {
+      const { projects } = await api('/api/admin/projects')
+      const list = document.getElementById('projects-list')
+      const filter = document.getElementById('lead-filter')
+      const postSelect = document.getElementById('post-site-select')
+
+      filter.innerHTML =
+        '<option value="">Semua Project</option>' +
+        projects.map((p) => `<option value="${p.slug}">${p.slug}</option>`).join('')
+
+      postSelect.innerHTML =
+        '<option value="">Pilih Project</option>' +
+        projects.map((p) => `<option value="${p.slug}">${p.name} (${p.slug})</option>`).join('')
+
+      if (!projects.length) {
+        list.innerHTML = '<p class="text-xs text-zinc-500">Belum ada project.</p>'
+        return
+      }
+
+      list.innerHTML = projects
+        .map(
+          (p) => `
+          <div class="border border-zinc-800 bg-zinc-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="text-white font-semibold text-sm">${p.name} <span class="text-[#FF5500] text-xs font-normal">/${p.slug}</span></div>
+              <div class="text-xs text-zinc-500 mt-1">Features: ${p.features} · Key: <code class="text-zinc-300">${p.api_key}</code></div>
+            </div>
+          </div>
+        `
+        )
+        .join('')
+    }
+
+    // Load Leads
+    const loadLeads = async () => {
+      const site = document.getElementById('lead-filter').value
+      const { leads } = await api(`/api/admin/leads${site ? `?site=${encodeURIComponent(site)}` : ''}`)
+      const list = document.getElementById('leads-list')
+
+      if (!leads.length) {
+        list.innerHTML = '<p class="text-xs text-zinc-500">Belum ada leads masuk.</p>'
+        return
+      }
+
+      list.innerHTML = leads
+        .map(
+          (l) => `
+          <div class="border border-zinc-800 bg-zinc-950 p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-white font-semibold">${l.name || 'Tanpa Nama'} <span class="text-[#FF5500] text-xs font-normal">[${l.site}]</span></span>
+              <select data-id="${l.id}" class="lead-status bg-black border border-zinc-800 px-2 py-1 text-xs text-white">
+                <option value="new" ${l.status === 'new' ? 'selected' : ''}>new</option>
+                <option value="replied" ${l.status === 'replied' ? 'selected' : ''}>replied</option>
+                <option value="closed" ${l.status === 'closed' ? 'selected' : ''}>closed</option>
+              </select>
+            </div>
+            <div class="text-xs text-zinc-300">${l.contact}</div>
+            <div class="text-xs text-zinc-400">${l.message || '-'}</div>
+          </div>
+        `
+        )
+        .join('')
+
+      document.querySelectorAll('.lead-status').forEach((sel) => {
+        sel.addEventListener('change', async () => {
+          await api(`/api/admin/leads/${sel.dataset.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ status: sel.value }),
+          })
+        })
+      })
+    }
+
+    document.getElementById('lead-filter').addEventListener('change', loadLeads)
+
+    // Add Project
+    document.getElementById('project-form').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const body = Object.fromEntries(new FormData(e.target))
+      await api('/api/admin/projects', { method: 'POST', body: JSON.stringify(body) })
+      e.target.reset()
+      loadAll()
+    })
+
+    // Add / Update Post
+    document.getElementById('post-form').addEventListener('submit', async (e) => {
+      e.preventDefault()
+      const body = Object.fromEntries(new FormData(e.target))
+      const msg = document.getElementById('post-msg')
+      try {
+        await api('/api/admin/posts', { method: 'POST', body: JSON.stringify(body) })
+        msg.textContent = `Berhasil disimpan ke /${body.site}/${body.slug}`
+      } catch (err) {
+        msg.textContent = err.message
+      }
+    })
+
+    const loadAll = async () => {
+      await loadProjects()
+      await loadLeads()
+    }
+
+    if (getKey()) showDashboard()
+  </script>
 </Layout>
