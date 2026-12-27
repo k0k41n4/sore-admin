@@ -1,0 +1,37 @@
+<section id="tab-projects" class="tab-panel hidden space-y-6">
+  <form id="project-form" class="border border-zinc-800 bg-zinc-950 p-4 space-y-3">
+    <h2 class="text-sm font-semibold">Tambah Project Baru</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <input
+        name="slug"
+        placeholder="slug (contoh: contourbali)"
+        required
+        class="bg-black border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF5500]"
+      />
+      <input
+        name="name"
+        placeholder="Nama Project"
+        required
+        class="bg-black border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF5500]"
+      />
+      <select
+        name="features"
+        class="bg-black border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#FF5500]"
+      >
+        <option value="leads">leads aja</option>
+        <option value="blog">blog aja</option>
+        <option value="blog,leads">blog & leads</option>
+      </select>
+    </div>
+    <button
+      type="submit"
+      class="bg-[#FF5500] text-black font-semibold px-4 py-2 text-xs hover:opacity-90 transition cursor-pointer"
+    >
+      Simpan Project
+    </button>
+  </form>
+
+  <div id="projects-list" class="space-y-3 text-sm text-zinc-400">
+    Memuat...
+  </div>
+</section>
