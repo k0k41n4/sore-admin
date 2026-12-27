@@ -1,0 +1,30 @@
+<div id="login-screen" class="min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-sm border border-zinc-800 bg-zinc-950 p-6">
+    <div class="flex items-center gap-2 mb-6">
+      <div class="bg-white text-black px-2 py-1 text-xs font-bold tracking-wider">ESA</div>
+      <span class="text-sm font-semibold tracking-wide">.sorelabs</span>
+      <span class="w-2 h-2 rounded-full bg-[#FF5500]"></span>
+    </div>
+
+    <h1 class="text-lg font-semibold mb-1">Admin Access</h1>
+    <p class="text-xs text-zinc-400 mb-5">Masukkan owner key buat masuk ke dashboard terpusat.</p>
+
+    <form id="login-form" class="space-y-3">
+      <input
+        id="owner-key-input"
+        type="password"
+        placeholder="Owner Key (x-owner-key)"
+        required
+        class="w-full bg-black border border-zinc-800 px-3 py-2 text-sm text-white placeholder-zinc-600 focus:outline-none focus:border-[#FF5500]"
+      />
+      <button
+        type="submit"
+        class="w-full bg-[#FF5500] text-black font-semibold py-2 text-sm hover:opacity-90 transition cursor-pointer"
+      >
+        Masuk
+      </button>
+    </form>
+
+    <p id="login-error" class="text-xs text-red-500 mt-3 hidden"></p>
+  </div>
+</div>
