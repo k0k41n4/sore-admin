@@ -6,7 +6,6 @@ import LeadsTab from '../components/LeadsTab.astro'
 import ProjectsTab from '../components/ProjectsTab.astro'
 import PostsTab from '../components/PostsTab.astro'
 
-// Ganti kalau nanti udah pakai custom domain https://api.sorelabs.com
 const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
 ---
 
@@ -21,30 +20,55 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
   </main>
 
   <script define:vars={{ API_URL }}>
-    const KEY_STORAGE = 'sore_owner_key'
+    const KEY_STORAGE = 'sore_auth_key'
+    const ROLE_STORAGE = 'sore_auth_role'
+    const PROJ_STORAGE = 'sore_auth_project'
+
     const loginScreen = document.getElementById('login-screen')
     const dashboard = document.getElementById('dashboard')
     const loginError = document.getElementById('login-error')
 
     const getKey = () => localStorage.getItem(KEY_STORAGE) || ''
+    const getRole = () => localStorage.getItem(ROLE_STORAGE) || 'owner'
+    const getProject = () => JSON.parse(localStorage.getItem(PROJ_STORAGE) || 'null')
 
     const api = async (path, options = {}) => {
-      const res = await fetch(`${API_URL}${path}`, {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          'x-owner-key': getKey(),
-          ...(options.headers || {}),
-        },
-      })
+      const key = getKey()
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(key.startsWith('sore_') ? { 'x-api-key': key } : { 'x-owner-key': key }),
+        ...(options.headers || {}),
+      }
+
+      const res = await fetch(`${API_URL}${path}`, { ...options, headers })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
       return data
     }
 
+    const applyRoleUI = () => {
+      const role = getRole()
+      const proj = getProject()
+      const projectsTabBtn = document.querySelector('[data-tab="projects"]')
+      const leadFilter = document.getElementById('lead-filter')
+      const postSelect = document.getElementById('post-site-select')
+
+      if (role === 'tenant' && proj) {
+        projectsTabBtn?.classList.add('hidden')
+        leadFilter?.classList.add('hidden')
+        if (postSelect) {
+          postSelect.innerHTML = `<option value="${proj.slug}" selected>${proj.name} (${proj.slug})</option>`
+        }
+      } else {
+        projectsTabBtn?.classList.remove('hidden')
+        leadFilter?.classList.remove('hidden')
+      }
+    }
+
     const showDashboard = () => {
       loginScreen.classList.add('hidden')
       dashboard.classList.remove('hidden')
+      applyRoleUI()
       loadAll()
     }
 
@@ -53,17 +77,21 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       loginScreen.classList.remove('hidden')
     }
 
-    // Login
+    // Login (Bisa pakai 696969 untuk Owner, atau sore_... untuk Adik/Client)
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault()
       loginError.classList.add('hidden')
       const key = document.getElementById('owner-key-input').value.trim()
       localStorage.setItem(KEY_STORAGE, key)
       try {
-        await api('/api/admin/projects')
+        const me = await api('/api/admin/me')
+        localStorage.setItem(ROLE_STORAGE, me.role)
+        localStorage.setItem(PROJ_STORAGE, JSON.stringify(me.project))
         showDashboard()
       } catch (err) {
         localStorage.removeItem(KEY_STORAGE)
+        localStorage.removeItem(ROLE_STORAGE)
+        localStorage.removeItem(PROJ_STORAGE)
         loginError.textContent = err.message
         loginError.classList.remove('hidden')
       }
@@ -72,6 +100,8 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
     // Logout
     document.getElementById('logout-btn').addEventListener('click', () => {
       localStorage.removeItem(KEY_STORAGE)
+      localStorage.removeItem(ROLE_STORAGE)
+      localStorage.removeItem(PROJ_STORAGE)
       showLogin()
     })
 
@@ -87,8 +117,9 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       })
     })
 
-    // Load Projects
+    // Load Projects (Owner only)
     const loadProjects = async () => {
+      if (getRole() !== 'owner') return
       const { projects } = await api('/api/admin/projects')
       const list = document.getElementById('projects-list')
       const filter = document.getElementById('lead-filter')
@@ -110,20 +141,31 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       list.innerHTML = projects
         .map(
           (p) => `
-          <div class="border border-zinc-800 bg-zinc-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="border border-zinc-800 bg-zinc-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div class="text-white font-semibold text-sm">${p.name} <span class="text-[#FF5500] text-xs font-normal">/${p.slug}</span></div>
-              <div class="text-xs text-zinc-500 mt-1">Features: ${p.features} · Key: <code class="text-zinc-300">${p.api_key}</code></div>
+              <div class="text-xs text-zinc-500 mt-1">Features: ${p.features} · Key: <code class="text-zinc-300 select-all">${p.api_key}</code></div>
             </div>
+            <button data-delete-project="${p.id}" class="del-proj-btn self-start sm:self-center text-xs text-red-400 hover:text-red-300 border border-red-900/50 px-3 py-1.5 cursor-pointer">
+              Hapus
+            </button>
           </div>
         `
         )
         .join('')
+
+      document.querySelectorAll('.del-proj-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Yakin hapus project ini beserta semua leads & post-nya?')) return
+          await api(`/api/admin/projects/${btn.dataset.deleteProject}`, { method: 'DELETE' })
+          loadAll()
+        })
+      })
     }
 
     // Load Leads
     const loadLeads = async () => {
-      const site = document.getElementById('lead-filter').value
+      const site = getRole() === 'owner' ? document.getElementById('lead-filter').value : ''
       const { leads } = await api(`/api/admin/leads${site ? `?site=${encodeURIComponent(site)}` : ''}`)
       const list = document.getElementById('leads-list')
 
@@ -136,16 +178,21 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
         .map(
           (l) => `
           <div class="border border-zinc-800 bg-zinc-950 p-4 space-y-2">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-white font-semibold">${l.name || 'Tanpa Nama'} <span class="text-[#FF5500] text-xs font-normal">[${l.site}]</span></span>
-              <select data-id="${l.id}" class="lead-status bg-black border border-zinc-800 px-2 py-1 text-xs text-white">
-                <option value="new" ${l.status === 'new' ? 'selected' : ''}>new</option>
-                <option value="replied" ${l.status === 'replied' ? 'selected' : ''}>replied</option>
-                <option value="closed" ${l.status === 'closed' ? 'selected' : ''}>closed</option>
-              </select>
+              <div class="flex items-center gap-2">
+                <select data-id="${l.id}" class="lead-status bg-black border border-zinc-800 px-2 py-1 text-xs text-white">
+                  <option value="new" ${l.status === 'new' ? 'selected' : ''}>new</option>
+                  <option value="replied" ${l.status === 'replied' ? 'selected' : ''}>replied</option>
+                  <option value="closed" ${l.status === 'closed' ? 'selected' : ''}>closed</option>
+                </select>
+                <button data-delete-lead="${l.id}" class="del-lead-btn text-xs text-red-400 hover:text-red-300 border border-red-900/50 px-2.5 py-1 cursor-pointer">
+                  Hapus
+                </button>
+              </div>
             </div>
             <div class="text-xs text-zinc-300">${l.contact}</div>
-            <div class="text-xs text-zinc-400">${l.message || '-'}</div>
+            <div class="text-xs text-zinc-400 whitespace-pre-line">${l.message || '-'}</div>
           </div>
         `
         )
@@ -157,6 +204,14 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
             method: 'PATCH',
             body: JSON.stringify({ status: sel.value }),
           })
+        })
+      })
+
+      document.querySelectorAll('.del-lead-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('Hapus lead ini?')) return
+          await api(`/api/admin/leads/${btn.dataset.deleteLead}`, { method: 'DELETE' })
+          loadLeads()
         })
       })
     }
