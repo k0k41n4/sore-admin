@@ -29,7 +29,7 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
     const loginError = document.getElementById('login-error')
 
     const getKey = () => localStorage.getItem(KEY_STORAGE) || ''
-    const getRole = () => localStorage.getItem(ROLE_STORAGE) || 'owner'
+    const getRole = () => localStorage.getItem(ROLE_STORAGE) || 'tenant'
     const getProject = () => JSON.parse(localStorage.getItem(PROJ_STORAGE) || 'null')
 
     const api = async (path, options = {}) => {
@@ -47,38 +47,44 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
     }
 
     const switchTab = (tabName) => {
+      const isOwner = getRole() === 'owner'
+      const safeTab = !isOwner && tabName === 'projects' ? 'leads' : tabName
+
       document.querySelectorAll('.tab-btn').forEach((b) => {
-        const isActive = b.dataset.tab === tabName
+        const isActive = b.dataset.tab === safeTab
+        const isHidden = b.dataset.tab === 'projects' && !isOwner
         b.className = isActive
           ? 'tab-btn bg-white text-black px-4 py-1.5 text-xs font-semibold cursor-pointer'
           : 'tab-btn border border-zinc-800 text-zinc-300 px-4 py-1.5 text-xs font-semibold cursor-pointer'
+        if (isHidden) b.classList.add('hidden')
       })
+
       document.querySelectorAll('.tab-panel').forEach((p) => {
-        p.classList.toggle('hidden', p.id !== `tab-${tabName}`)
+        p.classList.toggle('hidden', p.id !== `tab-${safeTab}`)
       })
     }
 
     const applyRoleUI = () => {
-      const role = getRole()
+      const isOwner = getRole() === 'owner'
       const proj = getProject()
       const projectsTabBtn = document.querySelector('[data-tab="projects"]')
       const projectsPanel = document.getElementById('tab-projects')
       const leadFilter = document.getElementById('lead-filter')
       const postSelect = document.getElementById('post-site-select')
 
-      if (role === 'tenant' && proj) {
+      if (!isOwner && proj) {
         projectsTabBtn?.classList.add('hidden')
         projectsPanel?.classList.add('hidden')
         leadFilter?.classList.add('hidden')
         if (postSelect) {
           postSelect.innerHTML = `<option value="${proj.slug}" selected>${proj.name} (${proj.slug})</option>`
         }
-        switchTab('leads')
       } else {
         projectsTabBtn?.classList.remove('hidden')
         leadFilter?.classList.remove('hidden')
-        switchTab('leads')
       }
+
+      switchTab('leads')
     }
 
     const showDashboard = () => {
@@ -93,7 +99,13 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       loginScreen.classList.remove('hidden')
     }
 
-    // Login (Bisa pakai 696969 untuk Owner, atau sore_... untuk Adik/Client)
+    const clearAuth = () => {
+      localStorage.removeItem(KEY_STORAGE)
+      localStorage.removeItem(ROLE_STORAGE)
+      localStorage.removeItem(PROJ_STORAGE)
+    }
+
+    // Login (696969 untuk Owner, sore_... untuk Tenant/Adik)
     document.getElementById('login-form').addEventListener('submit', async (e) => {
       e.preventDefault()
       loginError.classList.add('hidden')
@@ -105,9 +117,7 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
         localStorage.setItem(PROJ_STORAGE, JSON.stringify(me.project))
         showDashboard()
       } catch (err) {
-        localStorage.removeItem(KEY_STORAGE)
-        localStorage.removeItem(ROLE_STORAGE)
-        localStorage.removeItem(PROJ_STORAGE)
+        clearAuth()
         loginError.textContent = err.message
         loginError.classList.remove('hidden')
       }
@@ -115,9 +125,7 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
 
     // Logout
     document.getElementById('logout-btn').addEventListener('click', () => {
-      localStorage.removeItem(KEY_STORAGE)
-      localStorage.removeItem(ROLE_STORAGE)
-      localStorage.removeItem(PROJ_STORAGE)
+      clearAuth()
       showLogin()
     })
 
@@ -258,6 +266,20 @@ const API_URL = 'https://sore-api.kresna-maheswara02.workers.dev'
       await loadLeads()
     }
 
-    if (getKey()) showDashboard()
+    // Re-sync role dari server setiap reload biar anti nyangkut
+    const boot = async () => {
+      if (!getKey()) return
+      try {
+        const me = await api('/api/admin/me')
+        localStorage.setItem(ROLE_STORAGE, me.role)
+        localStorage.setItem(PROJ_STORAGE, JSON.stringify(me.project))
+        showDashboard()
+      } catch {
+        clearAuth()
+        showLogin()
+      }
+    }
+
+    boot()
   </script>
 </Layout>
